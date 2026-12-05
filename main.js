@@ -95,7 +95,7 @@ class Flowery {
     mode: "type",
     preset: "breathe",
     palette: 0,
-    text: "in bloom",
+    text: "type it...",
     seed: 7,
     status: "",
     busy: false,
@@ -2420,7 +2420,7 @@ class Flowery {
     const shared = this.readHash();
     if (shared || boot) this.restore(shared || boot);
     else {
-      this.plantText("in bloom", 7);
+      this.plantText("type it...", 7);
       this.isDemo = true;
       this.updateUI();
     }
@@ -3037,7 +3037,7 @@ class Flowery {
     this.state.text =
       typeof data.text === "string"
         ? Array.from(data.text).slice(0, 80).join("")
-        : "in bloom";
+        : "type it...";
     this.state.palette =
       Number.isInteger(data.palette) && this.PAL[data.palette]
         ? data.palette
