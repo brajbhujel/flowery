@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>flowery · lily lab</title>
+    <link rel="stylesheet" href="flower.css" />
+  </head>
+  <body>
+    <header>
+      <h1>lily lab</h1>
+      <p>isolated bloom tests — butter theme colors</p>
+    </header>
+    <main>
+      <canvas id="c" width="1400" height="1280" aria-label="lily previews"></canvas>
+    </main>
+    <script src="flower.js"></script>
+    <script>
+      const canvas = document.querySelector("#c");
+      const g = canvas.getContext("2d");
+      const path = (c, p, closed) => {
+        const n = p.length;
+        if (n < 2) return;
+        const m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (closed) {
+          const s = m(p[n - 1], p[0]);
+          c.moveTo(s[0], s[1]);
+          for (let i = 0; i < n; i++) {
+            const q = m(p[i], p[(i + 1) % n]);
+            c.quadraticCurveTo(p[i][0], p[i][1], q[0], q[1]);
+          }
+          c.closePath();
+        } else {
+          c.moveTo(p[0][0], p[0][1]);
+          for (let i = 1; i < n - 1; i++) {
+            const q = m(p[i], p[i + 1]);
+            c.quadraticCurveTo(p[i][0], p[i][1], q[0], q[1]);
+          }
+          c.lineTo(p[n - 1][0], p[n - 1][1]);
+        }
+      };
+      const B = {
+        fill(p, col) {
+          g.beginPath();
+          path(g, p, true);
+          g.fillStyle = col;
+          g.fill();
+        },
+        stroke(p, col, w) {
+          g.beginPath();
+          path(g, p, false);
+          g.strokeStyle = col;
+          g.lineWidth = w;
+          g.lineCap = "round";
+          g.lineJoin = "round";
+          g.stroke();
+        },
+      };
+      const colors = {
+        flower: "#E4002B",
+        stem: "#0F5132",
+        line: "#FFC2C2",
+        type: "#1A1A1A",
+      };
+      function label(text, x, y) {
+        g.fillStyle = "rgba(26,26,26,0.45)";
+        g.font = '12px "DM Mono", monospace';
+        g.textAlign = "center";
+        g.fillText(text, x, y);
+      }
+      function paint() {
+        g.fillStyle = "#FFE9A8";
+        g.fillRect(0, 0, canvas.width, canvas.height);
+
+        // row 1–2: growth + size
+        const sizes = [38, 52, 68, 86];
+        const ages = [350, 850, 1600, 5000];
+        let n = 0;
+        for (let row = 0; row < 2; row++) {
+          for (let col = 0; col < 4; col++) {
+            const x = 175 + col * 320;
+            const y = 160 + row * 280;
+            FloweryBloom.drawLily(B, {
+              x,
+              y,
+              R: sizes[col],
+              rot: (n - 3) * 0.14 + row * 0.2,
+              age: ages[col] + row * 900,
+              e: { id: 100 + n * 97, ph1: n * 1.7, ph2: n * 2.3 },
+              colors,
+            });
+            label(`r${sizes[col]} · a${ages[col] + row * 900}`, x, y + sizes[col] + 28);
+            n++;
+          }
+        }
+
+        // row 3: wild seed variety at same size
+        for (let col = 0; col < 5; col++) {
+          const x = 140 + col * 260;
+          const y = 780;
+          FloweryBloom.drawLily(B, {
+            x,
+            y,
+            R: 64,
+            rot: col * 0.35 - 0.7,
+            age: 5000,
+            e: { id: 900 + col * 211, ph1: col * 3.1, ph2: col * 5.7 },
+            colors,
+          });
+          label(`seed ${900 + col * 211}`, x, y + 92);
+        }
+
+        // hero bloom for tip QA
+        FloweryBloom.drawLily(B, {
+          x: 700,
+          y: 1120,
+          R: 120,
+          rot: -0.08,
+          age: 6000,
+          e: { id: 42, ph1: 1.2, ph2: 0.4 },
+          colors,
+        });
+        label("hero · tip check", 700, 1248);
+      }
+      paint();
+    </script>
+  </body>
+</html>

@@ -80,6 +80,7 @@ class Flowery {
     },
   ];
   PAL = [
+    ["Butter", "#FFE9A8", "#E4002B", "#0F5132", "#FFC2C2", "#1A1A1A"],
     ["Rose noir", "#000000", "#FF1400", "#3257FF", "#FFB4A8", "#FFFFFF"],
     ["Paper", "#F3EEE4", "#FF3B1F", "#1C2B8F", "#FFD2C4", "#111111"],
     ["Midnight", "#0D1B4C", "#FF5A4E", "#9FB4FF", "#FFD6CF", "#FFFFFF"],
@@ -87,7 +88,6 @@ class Flowery {
     ["Orchid", "#140A1F", "#E63CFF", "#2FB8A6", "#F9D1FF", "#FFFFFF"],
     ["Moss", "#133A2A", "#FFB7C5", "#7FD18B", "#FFFFFF", "#F6F1E7"],
     ["Tomato", "#FF1400", "#FFF1E0", "#0B0B0B", "#FF1400", "#000000"],
-    ["Butter", "#FFE9A8", "#E4002B", "#0F5132", "#FFC2C2", "#1A1A1A"],
     ["Blush", "#FAD4D8", "#C8102E", "#274690", "#FFE3E6", "#1A1A1A"],
     ["Mono", "#000000", "#F2F2F2", "#6E6E6E", "#000000", "#FFFFFF"],
   ];
@@ -1130,7 +1130,7 @@ class Flowery {
     const r = this.rng(ws * 7 + 13),
       dens = this.props.density ?? 1;
     return {
-      roseP: 0.3 + r() * 0.3,
+      roseP: 0.58 + r() * 0.32,
       leafy: (0.6 + r() * 0.8) * dens,
       dens,
       lean: (r() - 0.5) * 0.6,
@@ -1201,7 +1201,7 @@ class Flowery {
       td = o.d0 + dur * 0.8,
       tl = this.layerAt(segs, 1);
     if (tip === "rose") {
-      const R = (0.13 + r() * 0.15) * p.big * (o.depth ? 0.75 : 1);
+      const R = (0.1 + r() * 0.11) * p.big * (o.depth ? 0.75 : 1);
       const over = tp[1] > -0.78 && tp[1] < 0.05 && Math.abs(tp[0]) < p.w * 0.5;
       const layer = over ? (r() < 0.22 ? 1 : 0) : r() < 0.6 ? 1 : tl;
       E.push({
@@ -1217,7 +1217,7 @@ class Flowery {
         layer,
         d0: td,
       });
-      if (r() < 0.2) {
+      if (r() < 0.48) {
         const oo = ta + (r() < 0.5 ? 1 : -1) * 1.3;
         E.push({
           t: "rose",
@@ -1286,22 +1286,26 @@ class Flowery {
     const w = this.mw(l.ch),
       inX = () => (r() - 0.5) * w * 0.7;
     p.w = w;
-    const nUp = 1 + (r() < 0.45 * p.dens ? 1 : 0);
+    const nUp =
+      1 +
+      (r() < 0.55 * p.dens ? 1 : 0) +
+      (r() < 0.28 * p.dens ? 1 : 0);
     for (let i = 0; i < nUp; i++) {
       this.grow(r, E, nid, p, {
         base: [inX(), -r() * 0.3],
         dir: -Math.PI / 2 + p.lean * 0.5 + (r() - 0.5) * 0.7,
         len: 0.6 + r() * 0.5,
         d0: 40 + i * 130,
-        tip: l.wi === 0 && i === 0 ? "rose" : null,
+        tip: i === 0 || r() < 0.7 ? "rose" : null,
       });
     }
-    if (r() < 0.4 * p.dens)
+    if (r() < 0.55 * p.dens)
       this.grow(r, E, nid, p, {
         base: [inX(), -0.1 - r() * 0.35],
         dir: Math.PI / 2 + (r() - 0.5) * 0.8,
         len: 0.35 + r() * 0.35,
         d0: 160,
+        tip: r() < 0.65 ? "rose" : null,
       });
     if (l.prev && r() < p.bridgeP) {
       const px = -(this.mw(l.prev.ch) + w) / 2;
@@ -1321,7 +1325,7 @@ class Flowery {
         pts: P,
         len: Math.abs(dx) + Math.abs(bulge),
         d0: 90,
-        tip: r() < 0.5 ? "curl" : r() < 0.5 ? "leaf" : "rose",
+        tip: r() < 0.25 ? "curl" : r() < 0.35 ? "leaf" : "rose",
       });
     }
     if (l.wi === 0)
@@ -1330,7 +1334,7 @@ class Flowery {
         dir: Math.PI + (r() - 0.5) * 1.2,
         len: 0.45 + r() * 0.3,
         d0: 120,
-        tip: "curl",
+        tip: r() < 0.55 ? "rose" : "curl",
       });
     l.els = E;
     l.endEls = null;
@@ -1366,7 +1370,7 @@ class Flowery {
         len: 0.4 + r() * 0.45,
         d0: rel + 40 + i * 90,
         depth: 1,
-        tip: i === 0 || r() < 0.5 ? "rose" : "fan",
+        tip: i === 0 || r() < 0.75 ? "rose" : "fan",
       });
     }
     l.endEls = E;
@@ -1433,102 +1437,23 @@ class Flowery {
     }
   }
   rose(B, cx, cy, R, rot, e, a, tl) {
-    const cr = Math.cos(rot),
-      sr = Math.sin(rot);
-    const tm = tl ? Math.hypot(tl[0], tl[1]) : 0,
-      ux = tm ? tl[0] / tm : 0,
-      uy = tm ? tl[1] / tm : 0,
-      sq = -0.28 * tm;
-    const T = (x, y, z = 0) => {
-      let dx = x * cr - y * sr,
-        dy = x * sr + y * cr;
-      if (tm) {
-        const k = (dx * ux + dy * uy) * sq;
-        dx += k * ux + tl[0] * R * z;
-        dy += k * uy + tl[1] * R * z;
-      }
-      return [cx + dx, cy + dy];
-    };
-    const P = [
-      [0, -0.36, 0.56, 0.54, 0, 0, 0],
-      [-0.5, -0.06, 0.6, 0.6, -0.35, 0, 0],
-      [0.52, -0.06, 0.6, 0.6, 0.35, 0, 0],
-      [-0.42, 0.3, 0.62, 0.48, 0.2, 0.12, 1],
-      [0.47, 0.3, 0.62, 0.48, -0.2, 0.12, 1],
-      [0.05, 0.42, 0.56, 0.38, 0, 0.14, 0],
-    ];
-    const ax0 = 0,
-      ay0 = 0.5,
-      lw = Math.max(0.8, R * 0.045),
-      st = 85;
-    P.forEach((q, i) => {
-      const s = this.spr((a - i * st) / 1000, 8, 14);
-      if (s <= 0.001) return;
-      const open = (1 - Math.min(1, s)) * (q[0] < 0 ? 0.5 : -0.5),
-        ang = q[4] + open,
-        ca = Math.cos(ang),
-        sa = Math.sin(ang);
-      const pt = (th, j) => {
-        const rr =
-          1 +
-          0.08 * Math.sin(3 * th + e.ph1 + i) +
-          0.04 * Math.sin(5 * th + e.ph2);
-        const lx = Math.cos(th) * q[2] * rr,
-          ly = Math.sin(th) * q[3] * rr;
-        const px = q[0] + lx * ca - ly * sa,
-          py = q[1] + lx * sa + ly * ca;
-        return T((ax0 + (px - ax0) * s) * R, (ay0 + (py - ay0) * s) * R, q[5]);
-      };
-      const pts = [];
-      for (let k = 0; k < 26; k++) pts.push(pt((k / 26) * Math.PI * 2));
-      B.fill(pts, this.cc.red);
-      if (q[6] && R >= 12 && s > 0.4) {
-        const arc = [];
-        for (let k = 0; k <= 14; k++)
-          arc.push(pt(Math.PI * (1.18 + (0.64 * k) / 14)));
-        this.strokeRange(
-          B,
-          arc,
-          0,
-          Math.min(1, (s - 0.4) / 0.5),
-          this.cc.line,
-          lw * 0.8,
-        );
-      }
+    if (!globalThis.FloweryBloom) return;
+    FloweryBloom.drawLily(B, {
+      x: cx,
+      y: cy,
+      R,
+      rot,
+      e,
+      age: a,
+      tilt: tl,
+      colors: {
+        flower: this.cc.red,
+        stem: this.cc.blue,
+        line: this.cc.line,
+        type: this.cc.text,
+        vein: this.cc.vein,
+      },
     });
-    const fr = this.eo((a - P.length * st - 80) / 520);
-    if (fr > 0 && R > 3) {
-      const sp = [],
-        scl = [];
-      const turns =
-        R < 20 ? Math.min(e.turns, 1.3) : R < 32 ? e.turns * 0.8 : e.turns;
-      for (let i = 0; i <= 70; i++) {
-        const u = i / 70,
-          th = e.ph1 + u * turns * Math.PI * 2,
-          rr = R * (0.08 + 0.57 * u);
-        sp.push(
-          T(
-            Math.cos(th) * rr * 1.05,
-            Math.sin(th) * rr * 0.72 - 0.12 * R,
-            0.34 - 0.24 * u,
-          ),
-        );
-      }
-      this.strokeRange(B, sp, 0, fr, this.cc.line, lw);
-      if (R >= 14) {
-        for (let i = 0; i <= 36; i++) {
-          const u = i / 36;
-          scl.push(
-            T(
-              (-0.72 + 1.5 * u) * R,
-              0.36 * R + 0.16 * R * Math.abs(Math.sin(u * Math.PI * 3)),
-              0.18,
-            ),
-          );
-        }
-        this.strokeRange(B, scl, 0, fr, this.cc.line, lw);
-      }
-    }
   }
   frame() {
     const now = performance.now(),
@@ -3156,8 +3081,9 @@ class Flowery {
       : "null";
     let html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
     try {
-      const [css, js] = await Promise.all([
+      const [css, flower, js] = await Promise.all([
         fetch("base.css").then((r) => (r.ok ? r.text() : "")),
+        fetch("flower.js").then((r) => (r.ok ? r.text() : "")),
         fetch("main.js").then((r) => (r.ok ? r.text() : "")),
       ]);
       if (css)
@@ -3165,11 +3091,16 @@ class Flowery {
           /<link rel="stylesheet" href="base\.css"\s*\/?>/,
           `<style>\n${css}\n</style>`,
         );
-      if (js)
-        html = html.replace(
-          /<script src="main\.js"><\/script>/,
-          `<script>\n${js.replace(/<\/script>/gi, "<\\/script>")}\n</script>`,
-        );
+      const esc = (s) => s.replace(/<\/script>/gi, "<\\/script>");
+      if (flower || js) {
+        const bundle = `${flower ? flower + "\n" : ""}${js || ""}`;
+        html = html
+          .replace(/<script src="flower\.js"><\/script>\s*/g, "")
+          .replace(
+            /<script src="main\.js"><\/script>/,
+            `<script>\n${esc(bundle)}\n</script>`,
+          );
+      }
     } catch (e) {}
     return html.replace(
       /(<script id="boot-data" type="application\/json">)[\s\S]*?(?=<\/script>)/,
