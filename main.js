@@ -2342,7 +2342,7 @@ class Flowery {
     try {
       boot = JSON.parse(document.querySelector("#boot-data").textContent);
     } catch (e) {}
-    const shared = this.readHash();
+    const shared = this.readShared();
     if (shared || boot) this.restore(shared || boot);
     else {
       this.plantText("type it...", 7);
@@ -2355,7 +2355,11 @@ class Flowery {
       this.buildPoster();
     });
     window.addEventListener("hashchange", () => {
-      const d = this.readHash();
+      const d = this.readShared();
+      if (d && !this.state.busy) this.restore(d);
+    });
+    window.addEventListener("popstate", () => {
+      const d = this.readShared();
       if (d && !this.state.busy) this.restore(d);
     });
     window.addEventListener("pagehide", () => this.liveClose());
@@ -2957,7 +2961,7 @@ class Flowery {
     this.layout(true);
   }
   restore(data) {
-    if (!data || data.v !== 1) return;
+    if (!data || (data.v !== 1 && data.v !== 2)) return;
     const mode = data.mode === "poster" ? "poster" : "type";
     this.state.text =
       typeof data.text === "string"
@@ -2978,7 +2982,9 @@ class Flowery {
         ? data.custom
         : null;
     this.isDemo = false;
-    this.restoreLetters(data.letters, this.state.text);
+    if (data.v === 2 || !Array.isArray(data.letters))
+      this.plantText(this.state.text, this.state.seed);
+    else this.restoreLetters(data.letters, this.state.text);
     this.state.mode = mode;
     this.pausedAt = 0;
     this.buildPoster();
@@ -2986,6 +2992,138 @@ class Flowery {
     this.updateUI();
     if (mode === "type") this.resize();
     else this.inp.current.blur();
+  }
+  /** base62 alphabet for short share codes */
+  G62 =
+    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  bytesToG62(bytes) {
+    if (!bytes.length) return "0";
+    let n = 0n;
+    for (const b of bytes) n = (n << 8n) | BigInt(b);
+    const A = this.G62;
+    let out = "";
+    while (n > 0n) {
+      out = A[Number(n % 62n)] + out;
+      n /= 62n;
+    }
+    // preserve leading zero bytes as leading "0"s
+    let lead = 0;
+    for (const b of bytes) {
+      if (b !== 0) break;
+      lead++;
+    }
+    return (lead ? A[0].repeat(lead) : "") + (out || "0");
+  }
+  g62ToBytes(code) {
+    const A = this.G62;
+    let n = 0n;
+    let lead = 0;
+    for (const ch of code) {
+      const i = A.indexOf(ch);
+      if (i < 0) throw new Error("bad code");
+      if (n === 0n && i === 0) lead++;
+      else n = n * 62n + BigInt(i);
+    }
+    if (n === 0n) return new Uint8Array(Math.max(1, lead));
+    const tmp = [];
+    while (n > 0n) {
+      tmp.push(Number(n & 0xffn));
+      n >>= 8n;
+    }
+    tmp.reverse();
+    const bytes = new Uint8Array(lead + tmp.length);
+    bytes.set(tmp, lead);
+    return bytes;
+  }
+  crc8(bytes) {
+    let c = 0;
+    for (const b of bytes) {
+      c ^= b;
+      for (let i = 0; i < 8; i++) c = c & 0x80 ? (c << 1) ^ 0x07 : c << 1;
+      c &= 0xff;
+    }
+    return c;
+  }
+  /** Compact garden payload (no per-letter seeds) → short ?g= code */
+  packCode(data) {
+    const text = Array.from(
+      typeof data.text === "string" ? data.text : "",
+    )
+      .slice(0, 80)
+      .join("");
+    const textBytes = new TextEncoder().encode(text);
+    const preset = Math.max(
+      0,
+      this.PRESETS.findIndex((p) => p.id === data.preset),
+    );
+    const palette = Number.isInteger(data.palette) ? data.palette & 0xff : 0;
+    const mode = data.mode === "poster" ? 1 : 0;
+    const seed = (Number.isSafeInteger(data.seed) ? data.seed : 7) & 0xffff;
+    const custom =
+      Array.isArray(data.custom) &&
+      data.custom.length === 5 &&
+      data.custom.every((c) => /^#[0-9a-f]{6}$/i.test(c))
+        ? data.custom
+        : null;
+    // v2: [ver][flags][palette][seedHi][seedLo][tlen][text…][custom?][crc]
+    // flags: bit0 mode, bit1 hasCustom, bits2-4 preset
+    const body = [
+      2,
+      mode | (custom ? 2 : 0) | ((preset & 7) << 2),
+      palette,
+      (seed >> 8) & 0xff,
+      seed & 0xff,
+      textBytes.length,
+    ];
+    for (const b of textBytes) body.push(b);
+    if (custom) {
+      for (const hex of custom) {
+        const n = parseInt(hex.slice(1), 16);
+        body.push((n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff);
+      }
+    }
+    const raw = Uint8Array.from(body);
+    const withCrc = new Uint8Array(raw.length + 1);
+    withCrc.set(raw);
+    withCrc[raw.length] = this.crc8(raw);
+    return this.bytesToG62(withCrc);
+  }
+  unpackCode(code) {
+    if (!code || code.length > 400) throw new Error("bad code");
+    const bytes = this.g62ToBytes(code);
+    if (bytes.length < 7) throw new Error("short");
+    const raw = bytes.subarray(0, bytes.length - 1);
+    if (this.crc8(raw) !== bytes[bytes.length - 1]) throw new Error("crc");
+    if (raw[0] !== 2) throw new Error("ver");
+    const flags = raw[1];
+    const mode = flags & 1 ? "poster" : "type";
+    const hasCustom = !!(flags & 2);
+    const presetIdx = (flags >> 2) & 7;
+    const palette = raw[2];
+    const seed = (raw[3] << 8) | raw[4];
+    const tlen = raw[5];
+    if (6 + tlen > raw.length) throw new Error("len");
+    const text = new TextDecoder().decode(raw.subarray(6, 6 + tlen));
+    let custom = null;
+    if (hasCustom) {
+      const o = 6 + tlen;
+      if (o + 15 > raw.length) throw new Error("custom");
+      custom = [];
+      for (let i = 0; i < 5; i++) {
+        const k = o + i * 3;
+        const n = (raw[k] << 16) | (raw[k + 1] << 8) | raw[k + 2];
+        custom.push("#" + n.toString(16).padStart(6, "0"));
+      }
+    }
+    return {
+      v: 2,
+      mode,
+      text,
+      palette: this.PAL[palette] ? palette : 0,
+      preset: this.PRESETS[presetIdx]?.id || "breathe",
+      seed,
+      custom,
+    };
   }
   encode(data) {
     const bytes = new TextEncoder().encode(JSON.stringify(data));
@@ -3009,10 +3147,52 @@ class Flowery {
       return null;
     }
   }
+  readQuery() {
+    try {
+      const q = new URLSearchParams(location.search);
+      const g = q.get("g");
+      if (g) return this.unpackCode(g);
+      // readable fallback: ?t=&p=&m=&pr=&s=
+      if (!q.has("t") && !q.has("text")) return null;
+      const text = q.get("t") || q.get("text") || "";
+      const palette = parseInt(q.get("p") || q.get("palette") || "0", 10);
+      const mode = (q.get("m") || q.get("mode") || "type") === "poster"
+        ? "poster"
+        : "type";
+      const preset = q.get("pr") || q.get("preset") || "breathe";
+      const seed = parseInt(q.get("s") || q.get("seed") || "7", 10);
+      return {
+        v: 2,
+        mode,
+        text: Array.from(text).slice(0, 80).join(""),
+        palette: Number.isInteger(palette) && this.PAL[palette] ? palette : 0,
+        preset: this.PRESETS.some((p) => p.id === preset) ? preset : "breathe",
+        seed: Number.isSafeInteger(seed) ? seed & 0xffff : 7,
+        custom: null,
+      };
+    } catch (e) {
+      this.toast("this garden link could not be opened.");
+      return null;
+    }
+  }
+  readShared() {
+    return this.readQuery() || this.readHash();
+  }
+  snapshotLite() {
+    return {
+      v: 2,
+      mode: this.state.mode,
+      text: this.state.text,
+      palette: this.state.palette,
+      preset: this.state.preset,
+      seed: this.state.seed,
+      custom: this.custom,
+    };
+  }
   shareURL() {
     const url = new URL(location.href);
-    url.search = "";
-    url.hash = "garden=" + this.encode(this.snapshot());
+    url.hash = "";
+    url.search = "?g=" + this.packCode(this.snapshotLite());
     return url.href;
   }
   openShare() {
@@ -3024,7 +3204,7 @@ class Flowery {
     document.querySelector("#native-share").hidden = local || !navigator.share;
     document.querySelector("#share-description").textContent = local
       ? "save this garden as a single html file to send to anyone. when the site is hosted, you can share a link too."
-      : "your words, colors, flowers, and motion — all tucked into one link.";
+      : "short code link — words, palette, and motion, rebuilt from the code.";
     document.querySelector("#share-dialog").showModal();
   }
   closeShare() {
